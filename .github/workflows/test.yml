@@ -100,7 +100,7 @@ jobs:
 
       - name: Tests
         env:
-          GOTOOLCHAIN: 'go1.26.10'
+          GOTOOLCHAIN: 'go1.26.11'
         run: |
           go env
           go test -v -race -timeout 0 -cover ./...
