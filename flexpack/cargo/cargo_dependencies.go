@@ -17,13 +17,19 @@ import (
 // cargo-specific string constants surfaced across parsing, id-building and metadata invocation.
 // cargoMetadataFormatVersion pins the stable schema (1) that build-info-go targets; cargo has
 // not stabilised a v2 as of writing, so a hard-coded "1" is intentional — the const gives a
-// single edit-point if that ever changes. cargoRegistrySourcePrefix / crateFileSuffix name the
+// single edit-point if that ever changes. cargoRegistrySourcePrefix, cargoSparseSourcePrefix and crateFileSuffix name the
 // literals cargo uses in resolve-node source strings and in the artifact filename convention.
 const (
 	cargoMetadataFormatVersion = "1"
 	cargoRegistrySourcePrefix  = "registry+"
+	cargoSparseSourcePrefix    = "sparse+"
 	crateFileSuffix            = ".crate"
 )
+
+// isRegistrySource reports whether Cargo resolved the crate from a registry index.
+func isRegistrySource(source string) bool {
+	return strings.HasPrefix(source, cargoRegistrySourcePrefix) || strings.HasPrefix(source, cargoSparseSourcePrefix)
+}
 
 // parsePackageId normalizes a cargo metadata package id into (name, version, source).
 // Handles both the pre-1.77 form "name version (source)" and the >=1.77
@@ -220,7 +226,7 @@ func countRegistryNodes(meta *CargoMetadata, includeDev bool) int {
 			continue
 		}
 		_, _, source := parsePackageId(id)
-		if !strings.HasPrefix(source, cargoRegistrySourcePrefix) {
+		if !isRegistrySource(source) {
 			continue
 		}
 		n++
@@ -239,7 +245,7 @@ func (cf *CargoFlexPack) runCargoMetadata() ([]byte, error) {
 // become "<name>-<version>.crate"; first-party nodes (workspace/root, git, path) use the crate name.
 func fileId(nodeId string) string {
 	name, version, source := parsePackageId(nodeId)
-	if strings.HasPrefix(source, cargoRegistrySourcePrefix) {
+	if isRegistrySource(source) {
 		return name + "-" + version + crateFileSuffix
 	}
 	return name
@@ -382,7 +388,7 @@ func (cf *CargoFlexPack) depsForRoots(rootIds map[string]bool) []entities.Depend
 			continue
 		}
 		name, version, source := parsePackageId(node.Id)
-		if !strings.HasPrefix(source, cargoRegistrySourcePrefix) {
+		if !isRegistrySource(source) {
 			continue // skip git/path/local sources
 		}
 		scope, include := scopeForDepKinds(kindsById[node.Id], cf.config.IncludeDevDependencies)
