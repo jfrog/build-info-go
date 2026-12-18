@@ -532,3 +532,43 @@ func TestRequestedByDeduplication(t *testing.T) {
 		t.Errorf("a.RequestedBy = %v, want %v (dedup should collapse duplicate chains)", a.RequestedBy, want)
 	}
 }
+
+func TestCollectDependenciesIncludesSparseRegistry(t *testing.T) {
+	const root = "path+file:///workspace#example@0.1.0"
+	const sparse = "sparse+https://registry.example.invalid/index/#parent@1.0.0"
+	const gitIndex = "registry+https://github.com/rust-lang/crates.io-index#child@2.0.0"
+	const gitDep = "git+https://example.invalid/repo#not-a-registry@3.0.0"
+	const pathDep = "path+file:///workspace/local#4.0.0"
+	meta := &CargoMetadata{
+		WorkspaceMembers: []string{root},
+		Resolve: CargoResolve{
+			Root: root,
+			Nodes: []CargoNode{
+				{Id: root, Dependencies: []string{sparse, gitDep, pathDep}},
+				{Id: sparse, Dependencies: []string{gitIndex}},
+				{Id: gitIndex},
+				{Id: gitDep},
+				{Id: pathDep},
+			},
+		},
+	}
+	cf := &CargoFlexPack{meta: meta, lockChecksums: map[string]string{"parent|1.0.0": "lockfile-sha256"}}
+	t.Setenv("CARGO_HOME", t.TempDir())
+
+	if err := cf.collectDependenciesFromMeta(); err != nil {
+		t.Fatal(err)
+	}
+	if got := countRegistryNodes(meta, false); got != 2 {
+		t.Errorf("countRegistryNodes = %d, want 2", got)
+	}
+	if len(cf.dependencies) != 2 {
+		t.Fatalf("got %d dependencies, want 2: %+v", len(cf.dependencies), cf.dependencies)
+	}
+	parent, child := cf.dependencies[0], cf.dependencies[1]
+	if parent.Id != "parent-1.0.0.crate" || parent.Sha256 != "lockfile-sha256" {
+		t.Errorf("sparse registry dependency = %+v, want the crate ID and its lockfile checksum", parent)
+	}
+	if child.Id != "child-2.0.0.crate" || !reflect.DeepEqual(child.RequestedBy, [][]string{{"parent-1.0.0.crate", "example:0.1.0"}}) {
+		t.Errorf("transitive dependency = %+v, want the git-index crate linked through the sparse registry parent", child)
+	}
+}
