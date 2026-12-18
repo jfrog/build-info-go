@@ -95,94 +95,94 @@
           "type": "string"
         }
       }
-    }
-  },
-  "modules": {
-    "description": "Build-info modules",
-    "type": "array",
-    "items": {
-      "type": "object",
-      "properties": {
+    },
+    "modules": {
+      "description": "Build-info modules",
+      "type": "array",
+      "items": {
+        "type": "object",
         "properties": {
-          "description": "Module properties",
-          "type": "object",
-          "patternProperties": {
-            "^.+$": {
-              "type": "string"
-            }
-          }
-        },
-        "id": {
-          "description": "Module ID",
-          "type": "string"
-        },
-        "type": {
-          "description": "Module type",
-          "type": "string"
-        },
-        "artifacts": {
-          "description": "List of module artifacts",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "path": {
-                "type": "string"
-              },
-              "sha256": {
-                "type": "string"
-              },
-              "sha1": {
-                "type": "string"
-              },
-              "md5": {
+          "properties": {
+            "description": "Module properties",
+            "type": ["object", "null"],
+            "patternProperties": {
+              "^.+$": {
                 "type": "string"
               }
             }
-          }
-        },
-        "dependencies": {
-          "description": "List of module dependencies",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string"
-              },
-              "id": {
-                "type": "string"
-              },
-              "sha256": {
-                "type": "string"
-              },
-              "sha1": {
-                "type": "string"
-              },
-              "md5": {
-                "type": "string"
-              },
-              "scopes": {
-                "type": "array",
-                "items": {
+          },
+          "id": {
+            "description": "Module ID",
+            "type": "string"
+          },
+          "type": {
+            "description": "Module type",
+            "type": "string"
+          },
+          "artifacts": {
+            "description": "List of module artifacts",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string"
+                },
+                "sha1": {
+                  "type": "string"
+                },
+                "md5": {
                   "type": "string"
                 }
-              },
-              "requestedBy": {
-                "description": "List of ancestor dependencies, which caused this dependency to be imported into the build",
-                "type": "array",
-                "items": {
-                  "description": "List of ancestor dependencies, which caused this dependency to be imported into the build. The first item in the list is the direct ancestor",
+              }
+            }
+          },
+          "dependencies": {
+            "description": "List of module dependencies",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "sha256": {
+                  "type": "string"
+                },
+                "sha1": {
+                  "type": "string"
+                },
+                "md5": {
+                  "type": "string"
+                },
+                "scopes": {
                   "type": "array",
                   "items": {
-                    "description": "Dependency ID",
                     "type": "string"
+                  }
+                },
+                "requestedBy": {
+                  "description": "List of ancestor dependencies, which caused this dependency to be imported into the build",
+                  "type": "array",
+                  "items": {
+                    "description": "List of ancestor dependencies, which caused this dependency to be imported into the build. The first item in the list is the direct ancestor",
+                    "type": "array",
+                    "items": {
+                      "description": "Dependency ID",
+                      "type": "string"
+                    }
                   }
                 }
               }
