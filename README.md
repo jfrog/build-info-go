@@ -41,6 +41,25 @@ Read more about build-info at [buildinfo.org](https://buildinfo.org/).
 
 The build-info schema is available [here](buildinfo-schema.json).
 
+### Module types and artifact fields
+
+The Go library defines named `ModuleType` values such as `generic`, `maven`,
+`npm`, `nuget`, and `go`. See [`entities/buildinfo.go`](entities/buildinfo.go)
+for the current constants. `ModuleType` is a string in the Go model; these
+constants describe the library's values, not a server-side allowlist.
+
+In `modules[].artifacts[]`, the Go `Artifact` model serializes `name`, `type`,
+`path`, and the checksum fields `sha1`, `md5`, and `sha256` when they are
+nonempty. For example, the
+[NuGet producer](flexpack/nuget/nuget_artifacts.go) records a package filename
+as the path for a regular `.nupkg`, while the
+[PSResource producer](flexpack/psresource/psresource_artifacts.go) records a
+package path with name and version directories. Neither prefixes the path
+with a repository name. The producers put the original repository in a
+separate, library-side `originalDeploymentRepo` field when it is known.
+These examples describe what the library writes, not how Artifactory resolves
+an artifact or chooses a checksum for a lookup.
+
 <details>
   <summary>Example</summary>
   
