@@ -1,15 +1,18 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 
 	buildutils "github.com/jfrog/build-info-go/build/utils"
+	"github.com/jfrog/build-info-go/entities"
 	"github.com/jfrog/build-info-go/tests"
 	"github.com/jfrog/build-info-go/utils"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/xeipuuv/gojsonschema"
 )
 
@@ -30,6 +33,42 @@ func TestNpmSchema(t *testing.T) {
 
 func TestYarnSchema(t *testing.T) {
 	validateBuildInfoSchema(t, "yarn", filepath.Join("yarn", "v2", "project"), func() {})
+}
+
+func TestBuildInfoModuleSchema(t *testing.T) {
+	schema, err := os.ReadFile("buildinfo-schema.json")
+	require.NoError(t, err)
+
+	t.Run("Gradle root module with null properties", func(t *testing.T) {
+		// Gradle uses a typed nil map for the properties of its root module.
+		var properties map[string]string
+		content, err := json.Marshal(entities.BuildInfo{Modules: []entities.Module{{
+			Id: "example:root:1.0", Type: entities.Gradle, Properties: properties,
+		}}})
+		require.NoError(t, err)
+		require.Contains(t, string(content), `"properties":null`)
+
+		result, err := gojsonschema.Validate(gojsonschema.NewBytesLoader(schema), gojsonschema.NewBytesLoader(content))
+		require.NoError(t, err)
+		assert.True(t, result.Valid(), result.Errors())
+	})
+
+	for _, tc := range []struct {
+		name string
+		json string
+		path string
+	}{
+		{"modules is not an array", `{"modules":{}}`, "modules"},
+		{"nested scopes must be strings", `{"modules":[{"dependencies":[{"scopes":[7]}]}]}`, "modules.0.dependencies.0.scopes.0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := gojsonschema.Validate(gojsonschema.NewBytesLoader(schema), gojsonschema.NewStringLoader(tc.json))
+			require.NoError(t, err)
+			require.False(t, result.Valid())
+			require.Len(t, result.Errors(), 1)
+			assert.Equal(t, tc.path, result.Errors()[0].Field())
+		})
+	}
 }
 
 // Validate a build info schema for the input project.
