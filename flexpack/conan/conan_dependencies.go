@@ -200,7 +200,11 @@ func (cf *ConanFlexPack) createDependencyEntity(name, version string, node Conan
 		Id:     dependencyID,
 		Scopes: scopes,
 	}
-	checksum, err := cf.calculateDependencyChecksum(name, version)
+	ref := node.Ref
+	if ref == "" {
+		ref = fmt.Sprintf("%s/%s", name, version)
+	}
+	checksum, err := cf.calculateDependencyChecksum(ref)
 	if err != nil {
 		log.Debug(fmt.Sprintf("Could not calculate checksum for %s: %v", dependencyID, err))
 	} else {
@@ -213,10 +217,11 @@ func (cf *ConanFlexPack) createDependencyEntity(name, version string, node Conan
 }
 
 // calculateDependencyChecksum calculates checksums for a dependency from Conan cache.
+// The reference must keep its user, channel and revision, otherwise Conan can't find the
+// package or returns the latest revision in the cache instead of the resolved one.
 // Returns the checksum entity or error if the dependency is not in cache.
-func (cf *ConanFlexPack) calculateDependencyChecksum(name, version string) (entities.Checksum, error) {
-	ref := fmt.Sprintf("%s/%s", name, version)
-	cmd := exec.Command(cf.config.ConanExecutable, "cache", "path", ref)
+func (cf *ConanFlexPack) calculateDependencyChecksum(ref string) (entities.Checksum, error) {
+	cmd := exec.Command(cf.config.ConanExecutable, "cache", "path", recipeReference(ref))
 	cmd.Dir = cf.config.WorkingDirectory
 	output, err := cmd.Output()
 	if err != nil {
@@ -313,13 +318,22 @@ func (cf *ConanFlexPack) extractDependenciesFromLockRequires(requires []string, 
 				Id:     fmt.Sprintf("%s:%s", name, version),
 				Scopes: []string{scope},
 			}
-			checksum, err := cf.calculateDependencyChecksum(name, version)
+			checksum, err := cf.calculateDependencyChecksum(req)
 			if err == nil {
 				dep.Checksum = checksum
 			}
 			cf.dependencies = append(cf.dependencies, dep)
 		}
 	}
+}
+
+// recipeReference returns the recipe part of a Conan reference, without the package ID
+// and without the timestamp that conan.lock adds to the revision.
+// Example: "zlib/1.2.13@user/channel#abc123%1700000000.0" -> "zlib/1.2.13@user/channel#abc123"
+func recipeReference(ref string) string {
+	ref, _, _ = strings.Cut(ref, ":")
+	ref, _, _ = strings.Cut(ref, "%")
+	return ref
 }
 
 // parseConanReference parses a Conan reference string to extract name and version.

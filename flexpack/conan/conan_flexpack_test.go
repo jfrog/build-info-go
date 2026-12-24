@@ -1,11 +1,16 @@
 package conan
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jfrog/build-info-go/entities"
+	"github.com/jfrog/gofrog/crypto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -102,6 +107,65 @@ func TestParseConanReference(t *testing.T) {
 			assert.Equal(t, tt.expectedName, name)
 			assert.Equal(t, tt.expectedVersion, version)
 		})
+	}
+}
+
+func TestRecipeReference(t *testing.T) {
+	tests := []struct {
+		ref      string
+		expected string
+	}{
+		{"zlib/1.2.13", "zlib/1.2.13"},
+		{"zlib/1.2.13#abc123", "zlib/1.2.13#abc123"},
+		{"zlib/1.2.13@user", "zlib/1.2.13@user"},
+		{"zlib/1.2.13@user/channel#abc123", "zlib/1.2.13@user/channel#abc123"},
+		{"zlib/1.2.13@user/channel#abc123%1700000000.0", "zlib/1.2.13@user/channel#abc123"},
+		{"zlib/1.2.13#abc123:pkg123#def456", "zlib/1.2.13#abc123"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.ref, func(t *testing.T) {
+			assert.Equal(t, tt.expected, recipeReference(tt.ref))
+		})
+	}
+}
+
+// Dependencies with a user/channel, or pinned to an older revision, must get the checksum
+// of the resolved recipe.
+func TestDependencyChecksumUsesFullReference(t *testing.T) {
+	if _, err := exec.LookPath("conan"); err != nil {
+		t.Skip("Conan not installed, skipping dependency checksum test")
+	}
+	t.Setenv("CONAN_HOME", t.TempDir())
+	runConan := func(args ...string) string {
+		output, err := exec.Command("conan", args...).Output()
+		require.NoError(t, err, "conan %v", args)
+		return strings.TrimSpace(string(output))
+	}
+	exportRecipe := func(name, comment string, args ...string) string {
+		recipe := filepath.Join(t.TempDir(), "conanfile.py")
+		content := fmt.Sprintf("from conan import ConanFile\n\nclass Pkg(ConanFile):\n    name = %q\n    version = \"1.0\"\n    # %s\n", name, comment)
+		require.NoError(t, os.WriteFile(recipe, []byte(content), 0644))
+		var exported struct {
+			Reference string `json:"reference"`
+		}
+		output := runConan(append([]string{"export", recipe, "--format=json"}, args...)...)
+		require.NoError(t, json.Unmarshal([]byte(output), &exported))
+		return exported.Reference
+	}
+	runConan("profile", "detect")
+	withChannel := exportRecipe("with-channel", "", "--user=user", "--channel=channel")
+	oldRevision := exportRecipe("two-revisions", "old")
+	newRevision := exportRecipe("two-revisions", "new")
+	require.NotEqual(t, oldRevision, newRevision)
+
+	cf, err := NewConanFlexPack(ConanConfig{WorkingDirectory: t.TempDir()})
+	require.NoError(t, err)
+	for _, ref := range []string{withChannel, oldRevision, newRevision} {
+		expected, err := crypto.GetFileDetails(filepath.Join(runConan("cache", "path", ref), "conanmanifest.txt"), true)
+		require.NoError(t, err)
+		name, version := cf.parseConanReference(ref)
+		dep := cf.createDependencyEntity(name, version, ConanGraphNode{Ref: ref}, ConanDependencyEdge{})
+		assert.Equal(t, expected.Checksum.Sha256, dep.Sha256, ref)
 	}
 }
 
